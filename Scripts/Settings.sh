@@ -57,6 +57,28 @@ sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" $CFG_FILE
 #修改默认主机名
 sed -i "s/hostname='.*'/hostname='$WRT_NAME'/g" $CFG_FILE
 
+# 默认禁用 wan6：
+# 上游 config_generate 首次开机生成 wan6(proto dhcpv6) 时不会带 disabled，
+# 只靠首启 uci-defaults 事后禁用，在升级保留配置 / 配置重新生成时会失效，
+# 所以直接改生成脚本，让 wan6 一被创建就是 disabled='1'。
+# 插入行沿用上游该行自身的变量名（如 network.${1}6），不写死，避免上游改名后打错位置。
+if [ -f "$CFG_FILE" ]; then
+	awk '
+		{
+			if (pending && $0 !~ /.disabled=/) print prefix ".disabled=\0471\047"
+			print
+			pending = ($0 ~ /.proto=.dhcpv6./)
+			if (pending) { prefix = $0; sub(/.proto=.*/, "", prefix) }
+		}
+	' "$CFG_FILE" > "$CFG_FILE.tmp" && mv "$CFG_FILE.tmp" "$CFG_FILE"
+
+	if grep -qE "^[[:space:]]*set network\..*\.disabled='1'" "$CFG_FILE"; then
+		echo "wan6 已在 config_generate 中默认禁用"
+	else
+		echo "警告：config_generate 结构变化，未能写入 wan6 disabled，仅依赖 uci-defaults 兜底" >&2
+	fi
+fi
+
 # 自定义脚本同步（Others/uci-defaults → package/base-files/files/etc/uci-defaults）
 UCI_DEFAULTS_DIR="./package/base-files/files/etc/uci-defaults"
 CUSTOM_UCI_DEFAULTS="${GITHUB_WORKSPACE:+$GITHUB_WORKSPACE/Others/uci-defaults}"

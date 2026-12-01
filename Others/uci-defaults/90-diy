@@ -1,12 +1,16 @@
 #!/bin/sh
 
-# --- 1. 函数: 禁用 IPv6 WAN 接口 ---
+# --- 1. 函数: 禁用 IPv6 WAN 接口（兜底） ---
+# 新装固件时 wan6 已由 config_generate 生成为 disabled（见 Scripts/Settings.sh），
+# 这里只处理升级/保留旧 /etc/config/network 的情况；此时 netifd 尚未启动，
+# 只写配置不做 reload，网络服务随后会按新配置启动。
 disable_wan6() {
   if uci -q get network.wan6 >/dev/null; then
-    uci set network.wan6.disabled='1'
-    uci commit network
-    /etc/init.d/network reload 2>/dev/null || true
-    echo "wan6接口已禁用"
+    if [ "$(uci -q get network.wan6.disabled)" != "1" ]; then
+      uci set network.wan6.disabled='1'
+      uci commit network
+      echo "wan6接口已禁用"
+    fi
   fi
 }
 
