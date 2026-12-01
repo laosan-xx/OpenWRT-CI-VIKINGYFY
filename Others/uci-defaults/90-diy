@@ -1,20 +1,22 @@
 #!/bin/sh
 
-# --- 1. 函数: 禁用 IPv6 WAN 接口（兜底） ---
-# 新装固件时 wan6 已由 config_generate 生成为 disabled（见 Scripts/Settings.sh），
-# 这里只处理升级/保留旧 /etc/config/network 的情况；此时 netifd 尚未启动，
-# 只写配置不做 reload，网络服务随后会按新配置启动。
-disable_wan6() {
-  if uci -q get network.wan6 >/dev/null; then
-    if [ "$(uci -q get network.wan6.disabled)" != "1" ]; then
-      uci set network.wan6.disabled='1'
-      uci commit network
-      echo "wan6接口已禁用"
-    fi
-  fi
-}
+# wan6 保持上游默认（启用），内网 IPv6 的关闭见 999-disable-lan-ipv6
+#
+# ===== 以下为旧方案（默认禁用 wan6），已停用，保留备用 =====
+# 需要重新禁用 wan6 时：去掉整段注释，并在末尾取消注释 disable_wan6 的调用。
+# 此时 netifd 尚未启动，只写配置不做 reload。
+# disable_wan6() {
+#   if uci -q get network.wan6 >/dev/null; then
+#     if [ "$(uci -q get network.wan6.disabled)" != "1" ]; then
+#       uci set network.wan6.disabled='1'
+#       uci commit network
+#       echo "wan6接口已禁用"
+#     fi
+#   fi
+# }
+# ===== 旧方案结束 =====
 
-# --- 2. 函数: 添加usb网卡配置 ---
+# --- 1. 函数: 添加usb网卡配置 ---
 add_usb_net_config() {
   # 1. 配置网络接口 (网卡一般识别为 usb0 / eth2)
   if ! uci -q get network.USB0 >/dev/null; then
@@ -55,6 +57,6 @@ add_usb_net_config() {
 # ----------------------------------------
 # 执行主程序
 # ----------------------------------------
-disable_wan6
+# disable_wan6
 add_usb_net_config
 exit 0
