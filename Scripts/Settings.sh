@@ -95,6 +95,7 @@ if [ -d "$CUSTOM_UCI_DEFAULTS" ] && find "$CUSTOM_UCI_DEFAULTS" -maxdepth 1 -typ
 	while IFS= read -r FILE; do
 		BASENAME=$(basename "$FILE")
 		cp -f "$FILE" "$UCI_DEFAULTS_DIR/$BASENAME"
+		sed -i 's/\r$//' "$UCI_DEFAULTS_DIR/$BASENAME"
 		chmod +x "$UCI_DEFAULTS_DIR/$BASENAME"
 	done < <(find "$CUSTOM_UCI_DEFAULTS" -maxdepth 1 -type f)
 
