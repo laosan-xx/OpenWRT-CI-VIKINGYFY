@@ -3,8 +3,11 @@
 # 默认关闭 LAN（内网）IPv6，只处理 lan/dhcp.lan，不碰 wan6：
 #   1. 去掉 LAN 的 IPv6 前缀分配，路由器不再给 br-lan 配置全局/ULA 地址
 #   2. 关掉 odhcpd 在 lan 上的 RA / DHCPv6 / NDP，客户端拿不到 IPv6 前缀与默认路由
-# 必须排在 qualcommax 的 991_set-network.sh 之后（后者会写回 ra='hybrid'、ip6assign='64'），
-# 所以文件名用 999- 前缀。本脚本在首启、netifd 启动前执行，不涉及远程断线。
+# 注意：luci-app-router-tool 在 uci-defaults 之后启动，会按角色模板重写这些选项，
+# 早期固件里就是它把 ra/dhcpv6/ndp 写回 hybrid、ip6assign 写回 60。
+# 编译期已在 Scripts/Settings.sh 中改掉 router-tool 的 auto.json 默认模板；
+# 本脚本保留为首启前的兜底，999- 前缀确保它排在普通 uci-defaults 之后。
+# fe80:: 链路本地地址不受影响，属于正常 IPv6 行为。
 
 # --- 1. LAN 不再分配 IPv6 地址/前缀 ---
 uci -q delete network.lan.ip6assign

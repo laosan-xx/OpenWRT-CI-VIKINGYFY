@@ -51,6 +51,61 @@ if [ -f "$ROUTER_TOOL" ]; then
 		"$ROUTER_TOOL"
 fi
 
+# luci-app-router-tool 在 uci-defaults 之后启动，会按角色模板重写 network/dhcp。
+# 默认模板会把 LAN IPv6 改回 ip6assign=60、ra/dhcpv6/ndp=hybrid，覆盖
+# 999-disable-lan-ipv6。这里直接改 router-tool 的 auto.json，让它本身不再下发
+# LAN IPv6；WAN6 仍保持上游默认，不做处理。
+ROUTER_TOOL_AUTOJSON=$(find ./feeds -type f -path '*luci-app-router-tool*' -name auto.json 2>/dev/null | head -n1)
+if [ -n "$ROUTER_TOOL_AUTOJSON" ]; then
+	if command -v python3 >/dev/null 2>&1; then
+		PY=python3
+	elif command -v python >/dev/null 2>&1; then
+		PY=python
+	else
+		PY=
+	fi
+	if [ -n "$PY" ]; then
+		"$PY" - "$ROUTER_TOOL_AUTOJSON" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+
+net_lan = data.get("common", {}).get("network", {}).get("lan")
+if net_lan is not None:
+    for key in ("ip6assign", "ip6ifaceid", "ip6hint"):
+        net_lan[key] = None
+
+dhcp_lan = data.get("common", {}).get("dhcp", {}).get("lan")
+if dhcp_lan is not None:
+    for key in ("ra", "dhcpv6", "ndp"):
+        dhcp_lan[key] = "disabled"
+    for key in ("ra_flags", "ra_slaac", "ra_default", "ra_management",
+                "dhcpv6_pd", "dhcpv6_na", "ndproxy_routing"):
+        dhcp_lan[key] = None
+
+for role in ("main", "sub"):
+    role_lan = data.get("roles", {}).get(role, {}).get("dhcp", {}).get("lan")
+    if role_lan is None:
+        continue
+    for key in ("ra", "dhcpv6", "ndp"):
+        role_lan[key] = "disabled"
+    role_lan["ndproxy_routing"] = None
+
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent="\t", ensure_ascii=False)
+    f.write("\n")
+PY
+		echo "已修改 router-tool 默认模板: $ROUTER_TOOL_AUTOJSON"
+	else
+		echo "警告：未找到 python/python3，跳过 router-tool 默认模板修改" >&2
+	fi
+else
+	echo "警告：未找到 luci-app-router-tool 的 auto.json，跳过默认模板修改" >&2
+fi
+
 CFG_FILE="./package/base-files/files/bin/config_generate"
 #修改默认IP地址
 sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" $CFG_FILE
