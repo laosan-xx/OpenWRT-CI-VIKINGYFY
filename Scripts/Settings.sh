@@ -186,6 +186,61 @@ if [ -n "$WRT_PACKAGE" ]; then
 	echo -e "$WRT_PACKAGE" >> ./.config
 fi
 
+#设备筛选：Config/*.txt 保持与上游一致，本地保留的设备统一写在 Config/PRIVATE-DEVICES.txt，
+#用 [配置名] 分段对应 Config/<配置名>.txt。
+#生成 .config 时把该配置的设备全部置 n，再按该分段里的 =y 行置 y；
+#这样上游新增设备默认不编译，上游修改设备列表也不会与本地产生合并冲突。
+#没有对应分段的配置（其它平台/TEST）保持上游默认，不做筛选。
+LOCAL_DEVICES="${GITHUB_WORKSPACE:+$GITHUB_WORKSPACE/Config/PRIVATE-DEVICES.txt}"
+LOCAL_DEVICES="${LOCAL_DEVICES:-../Config/PRIVATE-DEVICES.txt}"
+if [ -n "${WRT_CONFIG:-}" ] && [ -f "$LOCAL_DEVICES" ] && [ -f ./.config ] && grep -q "^\[$WRT_CONFIG\][[:space:]]*$" "$LOCAL_DEVICES"; then
+	awk -v list="$LOCAL_DEVICES" -v cfg="$WRT_CONFIG" '
+	BEGIN {
+		cur = ""
+		while ((getline line < list) > 0) {
+			gsub(/\r$/, "", line)
+			if (line ~ /^\[[^]]+\]$/) {
+				cur = substr(line, 2, length(line) - 2)
+				continue
+			}
+			if (cur == cfg && line ~ /^CONFIG_TARGET_DEVICE_[^=]+=y$/) {
+				key = line
+				sub(/=y$/, "", key)
+				keep[key] = 1
+			}
+		}
+		close(list)
+	}
+	/^CONFIG_TARGET_DEVICE_PACKAGES_/ { print; next }
+	/^CONFIG_TARGET_DEVICE_[^=]+=/ || /^# CONFIG_TARGET_DEVICE_.* is not set$/ {
+		key = $0
+		if ($0 ~ /^# /) {
+			sub(/^# /, "", key)
+			sub(/ is not set$/, "", key)
+		} else {
+			sub(/=[yn]$/, "", key)
+		}
+		if (key in keep) {
+			print key "=y"
+			seen[key] = 1
+		} else {
+			print key "=n"
+		}
+		next
+	}
+	{ print }
+	END {
+		for (key in keep) {
+			if (!(key in seen))
+				printf "警告: 保留设备未出现在当前配置中: %s\n", key > "/dev/stderr"
+		}
+	}
+	' ./.config > ./.config.tmp && mv ./.config.tmp ./.config
+	echo "已应用本地设备清单: $LOCAL_DEVICES [$WRT_CONFIG]"
+else
+	echo "未找到配置 $WRT_CONFIG 的本地设备清单，保持上游设备列表"
+fi
+
 #高通平台调整
 DTS_PATH="./target/linux/qualcommax/dts/"
 if [[ "${WRT_TARGET^^}" == *"QUALCOMMAX"* ]]; then

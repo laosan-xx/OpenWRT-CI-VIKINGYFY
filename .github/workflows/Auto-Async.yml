@@ -37,13 +37,6 @@ jobs:
           fi
           git fetch upstream
 
-          # 记录合并前本地 Config 中勾选的 =y 设备
-          mkdir -p /tmp/local_devices
-          for f in Config/IPQ*.txt Config/MEDIATEK-*.txt Config/ROCKCHIP.txt; do
-            [ -f "$f" ] || continue
-            grep -E '^CONFIG_TARGET_DEVICE_.*=y$' "$f" | sed 's/=y$//' > "/tmp/local_devices/$(echo "$f" | tr '/' '_')" || true
-          done
-
           # 采用 merge 同步：merge-base 会自动前进，已合并过的内容不会被重复应用，
           # 手工解决冲突后也不需要额外维护任何同步标记。
           # 无冲突 → 完成合并并推送；
@@ -67,34 +60,8 @@ jobs:
           fi
           echo "::notice::上游已无冲突合并"
 
-          # 恢复本地勾选的 =y 设备，其余设备设为 n
-          for f in Config/IPQ*.txt Config/MEDIATEK-*.txt Config/ROCKCHIP.txt; do
-            [ -f "$f" ] || continue
-            local_key="/tmp/local_devices/$(echo "$f" | tr '/' '_')"
-            [ -f "$local_key" ] || continue
-            awk '
-            BEGIN {
-              while ((getline line < "'"$local_key"'") > 0) {
-                if (line != "") local_set[line] = 1
-              }
-              close("'"$local_key"'")
-            }
-            /^CONFIG_TARGET_DEVICE_.*=y$/ {
-              key = $0
-              sub(/=y$/, "", key)
-              if (key in local_set) { print key "=y" } else { print key "=n" }
-              next
-            }
-            /^CONFIG_TARGET_DEVICE_.*=n$/ {
-              key = $0
-              sub(/=n$/, "", key)
-              if (key in local_set) { print key "=y" } else { print $0 }
-              next
-            }
-            { print }
-            ' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
-          done
-          rm -rf /tmp/local_devices
+          # 设备保留清单由 Config/PRIVATE-DEVICES.txt 在编译期应用，
+          # Config/ 下的设备配置文件不再做本地修改，无需在合并后重写设备勾选。
 
           # 提交合并结果与配置调整
           git add -A
