@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  workflows: write
 
 jobs:
   merge:
@@ -90,15 +91,14 @@ jobs:
 
           CONFLICT_FILE="$RUNNER_TEMP/wxpusher-conflicts.txt"
           if [ -s "$CONFLICT_FILE" ]; then
-            SUMMARY="⚠️ Auto-Async 合并冲突"
             EXTRA=$(printf '\n%s\n\n%s' '**冲突文件**' "$(sed 's/^/- /' "$CONFLICT_FILE")")
           else
-            SUMMARY="⚠️ Auto-Async 同步失败"
             EXTRA=""
           fi
 
+          SUMMARY="⚠️ OpenWRT-CI-VIKINGYFY 同步上游失败"
           MSG=$(printf '%s\n' \
-            '## ⚠️ Auto-Async 同步失败' \
+            "## ${SUMMARY}" \
             '' \
             "- 仓库：${GITHUB_REPOSITORY}" \
             "- 分支：main" \
