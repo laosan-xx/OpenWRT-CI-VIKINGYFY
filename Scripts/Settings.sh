@@ -18,7 +18,8 @@ sed -i 's|/bin/login|/bin/login -f root|g' feeds/packages/utils/ttyd/files/ttyd.
 
 #修改默认WIFI账号密码
 WIFI_UC="./package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
-ROUTER_TOOL="./package/emortal/luci-app-router-tool/root/etc/config/router-tool"
+# 源码目录会迁移（emortal → viking 等），自动定位 router-tool 配置文件
+ROUTER_TOOL=$(find ./package ./feeds -type f -path '*luci-app-router-tool/root/etc/config/router-tool' 2>/dev/null | head -n1)
 # OWRT 分支的 mac80211.uc 由 default_ssid() 生成 SSID, 会按频段拼上 -2.4G/-5.2G/-5.8G 后缀。
 # 这里在编译期直接改写该函数, 让所有频段统一使用 $WRT_SSID, 不拼接任何后缀。
 if [ -f "$WIFI_UC" ]; then
@@ -55,7 +56,7 @@ fi
 # 默认模板会把 LAN IPv6 改回 ip6assign=60、ra/dhcpv6/ndp=hybrid，覆盖
 # 999-disable-lan-ipv6。这里直接改 router-tool 的 auto.json，让它本身不再下发
 # LAN IPv6；WAN6 仍保持上游默认，不做处理。
-# 注意：luci-app-router-tool 位于 package/emortal 下（并非 feeds），两处都要找。
+# 注意：luci-app-router-tool 位于源码 package 下（并非 feeds），两处都要找。
 ROUTER_TOOL_AUTOJSON=$(find ./package ./feeds -type f -path '*luci-app-router-tool*' -name auto.json 2>/dev/null | head -n1)
 if [ -n "$ROUTER_TOOL_AUTOJSON" ]; then
 	if command -v python3 >/dev/null 2>&1; then

@@ -13,7 +13,7 @@ else
 fi
 
 
-#移除源码内置的雅典娜LED控制(package/emortal/luci-app-athena-led)
+#移除源码内置的雅典娜LED控制（源码 package 下，现位于 package/viking）
 #Packages.sh 的清理只扫描 feeds/luci 与 feeds/packages，源码树自带的同名包不会被删除；
 #不删掉会与上游拆分版(athena-led + luci-app-athena-led)重名，设备 profile 强制选中的
 #luci-app-athena-led 仍会落到内置旧版，新版永远编不进固件
