@@ -122,3 +122,68 @@ FIX "theme-aurora" "$AURORA_PATH" find "$AURORA_PATH" -type f -name '*.template'
 #修改natmapt菜单位置
 NATMAPT_FILE="$PACKAGE_PATH/luci-app-natmapt/root/usr/share/luci/menu.d/luci-app-natmap.json"
 FIX "natmapt" "$NATMAPT_FILE" sed -i "s/network/services/g" "$NATMAPT_FILE"
+
+#精简 sing-box 编译参数：
+#1. 去掉不必要的 tags：with_gvisor、with_wireguard、with_acme、with_clash_api、with_dhcp
+#2. GO_PKG_LDFLAGS 增加 -s -w 剥离调试信息
+#3. Build/Compile 增加 -trimpath 去除本地编译路径
+PATCH_SINGBOX_MAKEFILE() {
+	local MK=$1 TMP
+	TMP="$(mktemp)"
+	awk '
+	BEGIN { skip = 0; in_bc = 0; added_bc = 0; added_ld = 0 }
+	{
+		if (in_bc) {
+			if ($0 ~ /^endef[[:space:]]*$/) in_bc = 0
+			next
+		}
+		if ($0 ~ /^define Build\/Compile[[:space:]]*$/) { in_bc = 1; next }
+
+		if ($0 ~ /^[[:space:]]*config SING_BOX_TINY_BUILD_(ACME|CLASH_API|DHCP|GVISOR|WIREGUARD)[[:space:]]*$/) {
+			skip = 1
+			next
+		}
+		if (skip) {
+			if ($0 ~ /^[[:space:]]*$/) {
+				skip = 0
+				print
+				next
+			}
+			if ($0 !~ /^[[:space:]]*endif[[:space:]]*$/ && $0 !~ /^[[:space:]]*config[[:space:]]/) next
+			skip = 0
+		}
+
+		if ($0 ~ /CONFIG_SING_BOX_TINY_BUILD_(ACME|CLASH_API|DHCP|GVISOR|WIREGUARD)/) next
+		if ($0 ~ /^GO_PKG_LDFLAGS[[:space:]]*[:+?]*=/) next
+
+		if ($0 ~ /^GO_PKG_TAGS:=/) {
+			gsub(/with_(acme|clash_api|dhcp|gvisor|wireguard),?/, "")
+			gsub(/,+/, ",")
+			sub(/,$/, "")
+		}
+
+		if (index($0, "$(eval $(call BuildPackage,sing-box))") == 1 && !added_bc) {
+			print "define Build/Compile"
+			print "\t$(call GoPackage/Build/Compile,-trimpath)"
+			print "endef"
+			print ""
+			added_bc = 1
+		}
+		print
+		if ($0 ~ /^GO_PKG_BUILD_PKG:/ && !added_ld) {
+			print "GO_PKG_LDFLAGS:=-s -w"
+			added_ld = 1
+		}
+	}' "$MK" > "$TMP" || { rm -f "$TMP"; return 1; }
+	mv -f "$TMP" "$MK"
+}
+
+SINGBOX_MAKEFILE="$(find "$PACKAGE_PATH" "$FEEDS_PATH" -maxdepth 4 -type f -path '*/sing-box/Makefile' -print -quit 2>/dev/null)"
+if [ -n "$SINGBOX_MAKEFILE" ]; then
+	echo " "
+	if PATCH_SINGBOX_MAKEFILE "$SINGBOX_MAKEFILE"; then
+		echo "sing-box Makefile has been optimized!"
+	else
+		echo "sing-box Makefile optimization failed; continuing!"
+	fi
+fi
