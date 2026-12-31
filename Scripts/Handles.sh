@@ -125,6 +125,7 @@ FIX "natmapt" "$NATMAPT_FILE" sed -i "s/network/services/g" "$NATMAPT_FILE"
 
 #精简 sing-box 编译参数：
 #1. 去掉不必要的 tags：with_gvisor、with_wireguard、with_acme、with_clash_api、with_dhcp
+#   v1.14 的 Tailscale 依赖 with_gvisor，因此同步去掉 with_tailscale 以免编译失败
 #2. GO_PKG_LDFLAGS 增加 -s -w 剥离调试信息
 #3. Build/Compile 增加 -trimpath 去除本地编译路径
 PATCH_SINGBOX_MAKEFILE() {
@@ -139,7 +140,7 @@ PATCH_SINGBOX_MAKEFILE() {
 		}
 		if ($0 ~ /^define Build\/Compile[[:space:]]*$/) { in_bc = 1; next }
 
-		if ($0 ~ /^[[:space:]]*config SING_BOX_TINY_BUILD_(ACME|CLASH_API|DHCP|GVISOR|WIREGUARD)[[:space:]]*$/) {
+		if ($0 ~ /^[[:space:]]*config SING_BOX_(TINY_)?BUILD_(ACME|CLASH_API|DHCP|GVISOR|TAILSCALE|WIREGUARD)[[:space:]]*$/) {
 			skip = 1
 			next
 		}
@@ -153,14 +154,16 @@ PATCH_SINGBOX_MAKEFILE() {
 			skip = 0
 		}
 
-		if ($0 ~ /CONFIG_SING_BOX_TINY_BUILD_(ACME|CLASH_API|DHCP|GVISOR|WIREGUARD)/) next
+		if ($0 ~ /CONFIG_SING_BOX_(TINY_)?BUILD_(ACME|CLASH_API|DHCP|GVISOR|TAILSCALE|WIREGUARD)/) next
 		if ($0 ~ /^GO_PKG_LDFLAGS[[:space:]]*[:+?]*=/) next
 
 		if ($0 ~ /^GO_PKG_TAGS:=/) {
-			gsub(/with_(acme|clash_api|dhcp|gvisor|wireguard),?/, "")
+			gsub(/with_(acme|clash_api|dhcp|gvisor|tailscale|wireguard),?/, "")
 			gsub(/,+/, ",")
 			sub(/,$/, "")
 		}
+
+		gsub(/\+SING_BOX_BUILD_GVISOR:kmod-tun/, "+kmod-tun")
 
 		if (index($0, "$(eval $(call BuildPackage,sing-box))") == 1 && !added_bc) {
 			print "define Build/Compile"
@@ -178,12 +181,15 @@ PATCH_SINGBOX_MAKEFILE() {
 	mv -f "$TMP" "$MK"
 }
 
-SINGBOX_MAKEFILE="$(find "$PACKAGE_PATH" "$FEEDS_PATH" -maxdepth 4 -type f -path '*/sing-box/Makefile' -print -quit 2>/dev/null)"
-if [ -n "$SINGBOX_MAKEFILE" ]; then
+SINGBOX_MAKEFILES="$(find "$PACKAGE_PATH" "$FEEDS_PATH" -maxdepth 4 -type f -path '*/sing-box/Makefile' 2>/dev/null)"
+if [ -n "$SINGBOX_MAKEFILES" ]; then
 	echo " "
-	if PATCH_SINGBOX_MAKEFILE "$SINGBOX_MAKEFILE"; then
-		echo "sing-box Makefile has been optimized!"
-	else
-		echo "sing-box Makefile optimization failed; continuing!"
-	fi
+	while IFS= read -r SINGBOX_MAKEFILE; do
+		[ -n "$SINGBOX_MAKEFILE" ] || continue
+		if PATCH_SINGBOX_MAKEFILE "$SINGBOX_MAKEFILE"; then
+			echo "sing-box Makefile has been optimized: $SINGBOX_MAKEFILE"
+		else
+			echo "sing-box Makefile optimization failed: $SINGBOX_MAKEFILE; continuing!"
+		fi
+	done <<< "$SINGBOX_MAKEFILES"
 fi
